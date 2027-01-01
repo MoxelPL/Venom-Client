@@ -1,5 +1,7 @@
 name: build
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,3 +19,11 @@ jobs:
         with:
           name: VenomClient-mod
           path: VenomClient/build/libs/*.jar
+      - name: publikuj mod dla launchera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$(ls build/libs/*.jar | grep -v sources)" venomclient.jar
+          sha1sum venomclient.jar | cut -d' ' -f1 > venomclient.sha1
+          gh release view mod || gh release create mod --title "Venom mod" --notes "Najnowszy build"
+          gh release upload mod venomclient.jar venomclient.sha1 --clobber
