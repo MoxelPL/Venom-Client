@@ -18,8 +18,14 @@ const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text
 function card(title,text,icon,buttons){const c=el('div'),d=el('div');c.className='card';if(icon){const i=el('img');i.src=icon;i.alt='';c.append(i)}
   d.append(el('b',title),el('p',text));c.append(d,...buttons.map(([t,f])=>{const b=el('button',t);b.onclick=async()=>{b.disabled=true;$('mstat').textContent='Pracuję…';try{await f();$('mstat').textContent='Gotowe.';await installed()}finally{b.disabled=false}};return b}));return c}
 async function installed(){const l=await call('mods');$('have').replaceChildren(...l.map(m=>card(m.title,m.version+(m.enabled?'':' (wyłączony)'),null,[[m.enabled?'Wyłącz':'Włącz',()=>call('toggleMod',m.file)],['Usuń',()=>call('removeMod',m.file)]])))}
-async function search(){$('mstat').textContent='Szukam…';const l=await call('search',$('mq').value);$('mstat').textContent=l.length?'':'Brak wyników.';$('found').replaceChildren(...l.map(m=>card(m.title,`${m.author}: ${m.text}`,m.icon,[['Zainstaluj',()=>call('addMod',m.id)]])))}
+let offset=0;
+async function search(more){offset=more===true?offset+20:0;$('mstat').textContent='Szukam…';const l=await call('search',{query:$('mq').value,offset});$('mstat').textContent=l.length||offset?'':'Brak wyników.';
+  const cards=l.map(m=>card(m.title,`${m.author}: ${m.text}`,m.icon,[['Zainstaluj',()=>call('addMod',m.id)]]));
+  if(offset)$('found').append(...cards);else $('found').replaceChildren(...cards);$('more').hidden=l.length<20}
 $('mq').onkeydown=e=>{if(e.key==='Enter')search()};
+$('lupa').onclick=()=>search();$('more').onclick=()=>search(true);
+$('imp').onclick=async()=>{$('imp').disabled=true;$('mstat').textContent='Importuję, to może potrwać…';
+  try{const text=await call('import',[...document.querySelectorAll('.imp:checked')].map(x=>x.value));await installed();$('mstat').textContent=text;$('mstat').scrollIntoView()}finally{$('imp').disabled=false}};
 $('addFile').onclick=async()=>{await call('addFile');await installed()};
 document.querySelector('[data-t=mods]').addEventListener('click',async()=>{$('mstat').textContent='';$('have').replaceChildren();await installed();await search()});
 function account(a){$('who').textContent=a?a.name:'Nie zalogowano';$('login').textContent=a?'Wyloguj':'Zaloguj przez Microsoft';$('head').replaceChildren();if(a?.skin){const i=new Image();i.src=a.skin;$('head').append(i)}$('login').dataset.in=a?'1':''}

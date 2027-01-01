@@ -30,18 +30,19 @@ progress{width:100%;accent-color:#C90025}p{color:#9296A1;margin:0}
     <input id="pname" placeholder="Nazwa profilu"><input id="q" placeholder="Szukaj wersji">
     <select id="type"><option value="release">Release</option><option value="snapshot">Snapshot</option></select>
     <select id="ver" aria-label="Wersja"></select>
-    <label><span><input id="fabric" type="checkbox" checked> Fabric + Fabric API + Sodium (fabricmc.net i Modrinth)</span></label>
+    <label><span><input id="fabric" type="checkbox" checked> Fabric + Fabric API + Sodium + mod Venom dla 1.21.11</span></label>
     <button id="make">Utwórz profil</button></details>
   <button id="play">Graj</button><button id="inst">Zainstaluj</button>
   <progress id="bar" value="0" max="1"></progress><p id="status" role="status">Ładowanie listy wersji…</p>
 </section>
-<section id="mods"><p id="mstat" role="status"></p><h2>Zainstalowane</h2><div id="have"></div><button id="addFile">Dodaj plik .jar (tylko z zaufanego źródła)</button>
-  <h2>Modrinth</h2><input id="mq" placeholder="Szukaj modów i naciśnij Enter"><div id="found"></div></section>
+<section id="mods"><p id="mstat" role="status"></p><details><summary>Importuj z Modrinth lub innego launchera</summary><label><span><input type="checkbox" class="imp" value="saves" checked> Światy</span></label><label><span><input type="checkbox" class="imp" value="resourcepacks" checked> Tekstury</span></label><label><span><input type="checkbox" class="imp" value="shaderpacks" checked> Shadery</span></label><label><span><input type="checkbox" class="imp" value="mods" checked> Mody</span></label><label><span><input type="checkbox" class="imp" value="options" > Ustawienia gry (zastąpi obecne, zostaje kopia .bak)</span></label><button id="imp">Wybierz folder i importuj</button></details>
+  <h2>Zainstalowane</h2><div id="have"></div><button id="addFile">Dodaj plik .jar (tylko z zaufanego źródła)</button>
+  <h2>Modrinth</h2><input id="mq" placeholder="Szukaj modów"><button id="lupa">🔍 Szukaj</button><div id="found"></div><button id="more">Pokaż więcej</button></section>
 <section id="set">
   <label>RAM dla gry (MB)<input id="ram" type="number" min="1024" step="512"></label>
-  <label>Ścieżka do java.exe<input id="java"></label>
+  <label>Java („java” = wykryj automatycznie)<input id="java"></label>
   <label>Client ID aplikacji Azure<input id="clientId"></label>
   <button id="save">Zapisz ustawienia</button><button id="folder">Otwórz folder danych</button>
 </section>
-<section id="about"><p>Venom Client 0.3.0. Created by MoxelPL.</p><p>Copyright © 2026 MoxelPL.</p><p>Projekt niezależny, niepowiązany z Mojang, Microsoft ani Marvel.</p><p>UNLEASH THE SYMBIOTE.</p></section>
+<section id="about"><p>Venom Client 0.5.0. Created by MoxelPL.</p><p>Copyright © 2026 MoxelPL.</p><p>Projekt niezależny, niepowiązany z Mojang, Microsoft ani Marvel.</p><p>UNLEASH THE SYMBIOTE.</p></section>
 </main><script src="ui.js"></script></html>
