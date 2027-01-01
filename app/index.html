@@ -1,0 +1,47 @@
+<!doctype html><html lang="pl"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';style-src 'unsafe-inline';script-src 'self';img-src https://textures.minecraft.net https://cdn.modrinth.com">
+<title>Venom Client</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;background:#08090C;color:#fff;font:15px Bahnschrift,'Segoe UI',sans-serif}
+nav{width:200px;background:#111318;padding:24px 14px;display:flex;flex-direction:column;gap:6px}
+h1{font-size:26px;font-stretch:condensed;margin:0 0 24px}
+button,input,select{font:inherit;color:#fff;background:#171A21;border:1px solid #2a2e39;border-radius:8px;padding:10px 14px}
+button{cursor:pointer;transition:.2s}button:hover{border-color:#C90025;box-shadow:0 0 14px #c9002566}button:disabled{opacity:.4;cursor:default}
+nav button{text-align:left;border:0;background:none}nav button.on{background:#171A21;box-shadow:inset 3px 0 #C90025}
+main{flex:1;padding:36px;overflow:auto}section{display:none;max-width:560px}section.on{display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;color:#9296A1}
+#play{font-size:34px;padding:22px;background:#C90025;border-radius:28px 8px 28px 8px}
+progress{width:100%;accent-color:#C90025}p{color:#9296A1;margin:0}
+#head{width:64px;height:64px;image-rendering:pixelated;background:#171A21;overflow:hidden;position:relative}
+#head img{position:absolute;width:512px;left:-64px;top:-64px}
+#splash{position:fixed;inset:0;background:#08090C;display:grid;place-content:center;text-align:center;cursor:pointer;animation:out .4s 2.2s forwards}
+#splash h1{font-size:72px;margin:0;animation:in 1.4s}
+@keyframes in{from{opacity:0;letter-spacing:.3em;filter:blur(12px)}}@keyframes out{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion){*{animation-duration:.01s!important}}
+.card{display:flex;gap:10px;align-items:center;background:#171A21;border-radius:10px;padding:10px}.card div{flex:1;min-width:0}.card img{width:44px;height:44px;border-radius:8px}
+</style>
+<div id="splash"><h1>VENOM CLIENT</h1><p>Powered by MoxelPL. Kliknij, aby pominąć.</p></div>
+<nav><h1>VENOM CLIENT</h1><button class="on" data-t="home">Start</button><button data-t="mods">Mody</button><button data-t="set">Ustawienia</button><button data-t="about">O programie</button></nav>
+<main>
+<section id="home" class="on">
+  <div id="head"></div><p id="who">Nie zalogowano</p><button id="login">Zaloguj przez Microsoft</button>
+  <label>Profil<select id="prof"></select></label><button id="drop">Usuń profil</button>
+  <details><summary>Nowy profil</summary><p>Nazwa i wersja</p>
+    <input id="pname" placeholder="Nazwa profilu"><input id="q" placeholder="Szukaj wersji">
+    <select id="type"><option value="release">Release</option><option value="snapshot">Snapshot</option></select>
+    <select id="ver" aria-label="Wersja"></select>
+    <label><span><input id="fabric" type="checkbox" checked> Fabric + Fabric API + Sodium (fabricmc.net i Modrinth)</span></label>
+    <button id="make">Utwórz profil</button></details>
+  <button id="play">Graj</button><button id="inst">Zainstaluj</button>
+  <progress id="bar" value="0" max="1"></progress><p id="status" role="status">Ładowanie listy wersji…</p>
+</section>
+<section id="mods"><p id="mstat" role="status"></p><h2>Zainstalowane</h2><div id="have"></div><button id="addFile">Dodaj plik .jar (tylko z zaufanego źródła)</button>
+  <h2>Modrinth</h2><input id="mq" placeholder="Szukaj modów i naciśnij Enter"><div id="found"></div></section>
+<section id="set">
+  <label>RAM dla gry (MB)<input id="ram" type="number" min="1024" step="512"></label>
+  <label>Ścieżka do java.exe<input id="java"></label>
+  <label>Client ID aplikacji Azure<input id="clientId"></label>
+  <button id="save">Zapisz ustawienia</button><button id="folder">Otwórz folder danych</button>
+</section>
+<section id="about"><p>Venom Client 0.3.0. Created by MoxelPL.</p><p>Copyright © 2026 MoxelPL.</p><p>Projekt niezależny, niepowiązany z Mojang, Microsoft ani Marvel.</p><p>UNLEASH THE SYMBIOTE.</p></section>
+</main><script src="ui.js"></script></html>
