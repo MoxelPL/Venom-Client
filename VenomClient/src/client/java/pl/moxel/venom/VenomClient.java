@@ -22,13 +22,14 @@ import net.minecraft.world.item.ItemStack;
 
 public class VenomClient implements ClientModInitializer {
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-    private static final String[] MODULES = {"FPS", "CPS", "Armor HUD", "Keystrokes"};
+    private static final String[] MODULES = {"FPS", "CPS", "Armor HUD", "Keystrokes", "Ping", "Coordinates", "Saturation", "Potion Effects", "Death Info", "Toggle Sprint", "Zoom"};
     // szerokość, wysokość i domyślne położenie każdego modułu (x = -1 oznacza prawą krawędź)
-    private static final int[][] BOX = {{64, 14, 6, 6}, {76, 14, 6, 23}, {92, 72, 6, 40}, {64, 86, -1, 6}};
+    private static final int[][] BOX = {{64, 14, 6, 6}, {76, 14, 6, 23}, {92, 72, 6, 40}, {64, 86, -1, 6}, {64, 14, 6, 117}, {150, 14, 6, 134}, {80, 14, 6, 151}, {120, 70, -1, 98}, {150, 14, 6, 168}};
     private static final Properties CONFIG = new Properties();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("venomclient.properties");
     private static final Deque<Long> LEFT = new ArrayDeque<>(), RIGHT = new ArrayDeque<>();
-    private static boolean leftWas, rightWas, shiftWas;
+    private static boolean leftWas, rightWas, shiftWas, deadWas, sprinting;
+    private static Integer normalFov;
 
     @Override
     public void onInitializeClient() {
@@ -38,11 +39,37 @@ public class VenomClient implements ClientModInitializer {
             boolean shift = InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_RSHIFT);
             if (shift && !shiftWas && mc.screen == null) mc.setScreen(new Menu());
             shiftWas = shift;
+            if (mc.player == null) return;
+
+            boolean dead = mc.player.isDeadOrDying();
+            if (dead && !deadWas) {
+                CONFIG.setProperty("lastDeath", mc.player.getBlockX() + " " + mc.player.getBlockY() + " " + mc.player.getBlockZ());
+                save();
+            }
+            deadWas = dead;
+
+            if (on("Toggle Sprint")) {
+                if (mc.screen == null && !mc.options.keySprint.isDown()) mc.options.keySprint.setDown(true);
+                sprinting = true;
+            } else if (sprinting) {
+                mc.options.keySprint.setDown(false);
+                sprinting = false;
+            }
+
+            // zoom pod klawiszem C (gra pozwala zejść do FOV 30)
+            boolean zoom = on("Zoom") && mc.screen == null && InputConstants.isKeyDown(mc.getWindow(), InputConstants.KEY_C);
+            if (zoom && normalFov == null) {
+                normalFov = mc.options.fov().get();
+                mc.options.fov().set(30);
+            } else if (!zoom && normalFov != null) {
+                mc.options.fov().set(normalFov);
+                normalFov = null;
+            }
         });
     }
 
     private static boolean on(String module) {
-        return Boolean.parseBoolean(CONFIG.getProperty(module, "true"));
+        return Boolean.parseBoolean(CONFIG.getProperty(module, module.equals("Toggle Sprint") ? "false" : "true"));
     }
 
     private static void save() {
@@ -99,7 +126,7 @@ public class VenomClient implements ClientModInitializer {
         leftWas = l;
         rightWas = r;
 
-        for (int i = 0; i < MODULES.length; i++) {
+        for (int i = 0; i < BOX.length; i++) {
             if (!on(MODULES[i])) continue;
             g.pose().pushMatrix();
             g.pose().translate(posX(i, g.guiWidth()), posY(i, g.guiHeight()));
@@ -116,6 +143,27 @@ public class VenomClient implements ClientModInitializer {
                 key(g, "PPM", mc.options.keyUse, 33, 44, 31);
                 key(g, "SPACJA", mc.options.keyJump, 0, 66, 64);
             }
+            if (i == 4 && mc.getConnection() != null) {
+                var info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+                if (info != null) stat(g, mc, "PING", info.getLatency() + " ms", BOX[4][0]);
+            }
+            if (i == 5) stat(g, mc, "XYZ", mc.player.getBlockX() + " " + mc.player.getBlockY() + " " + mc.player.getBlockZ()
+                    + " " + mc.player.getDirection().getName(), BOX[5][0]);
+            if (i == 6) stat(g, mc, "SAT", String.format("%.1f", mc.player.getFoodData().getSaturationLevel()), BOX[6][0]);
+            if (i == 7) {
+                int y = 0;
+                for (var effect : mc.player.getActiveEffects()) {
+                    if (y >= 70) break;
+                    int sec = effect.getDuration() / 20;
+                    String time = effect.isInfiniteDuration() ? "∞" : sec / 60 + ":" + String.format("%02d", sec % 60);
+                    String name = effect.getEffect().value().getDisplayName().getString() + " " + (effect.getAmplifier() + 1);
+                    panel(g, 0, y, 120, 13, true);
+                    g.drawString(mc.font, mc.font.plainSubstrByWidth(name, 82), 6, y + 3, WHITE);
+                    g.drawString(mc.font, time, 116 - mc.font.width(time), y + 3, RED);
+                    y += 14;
+                }
+            }
+            if (i == 8 && CONFIG.containsKey("lastDeath")) stat(g, mc, "ŚMIERĆ", CONFIG.getProperty("lastDeath"), BOX[8][0]);
             g.pose().popMatrix();
         }
     }
@@ -144,19 +192,20 @@ public class VenomClient implements ClientModInitializer {
     private static class Menu extends Screen {
         Menu() { super(Component.literal("Venom Client")); }
 
-        // kafelki: cztery moduły, potem "Edytuj HUD" i "Gotowe"
-        private int tileX(int i) { return width / 2 - 114 + (i % 2) * 116; }
-        private int tileY(int i) { return height / 2 - 55 + (i / 2) * 44 + (i >= 4 ? 8 : 0); }
+        private static final int EDIT = MODULES.length, DONE = MODULES.length + 1;
+
+        private int tileX(int i) { return width / 2 - 154 + (i % 3) * 104; }
+        private int tileY(int i) { return height / 2 - 72 + (i / 3) * 32; }
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i <= DONE; i++) {
                 int x = tileX(i), y = tileY(i);
-                if (event.x() < x || event.x() >= x + 112 || event.y() < y || event.y() >= y + 40) continue;
-                if (i < 4) {
+                if (event.x() < x || event.x() >= x + 100 || event.y() < y || event.y() >= y + 28) continue;
+                if (i < EDIT) {
                     CONFIG.setProperty(MODULES[i], String.valueOf(!on(MODULES[i])));
                     save();
-                } else if (i == 4) Minecraft.getInstance().setScreen(new Editor());
+                } else if (i == EDIT) Minecraft.getInstance().setScreen(new Editor());
                 else onClose();
                 return true;
             }
@@ -166,21 +215,19 @@ public class VenomClient implements ClientModInitializer {
         @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
             super.render(g, mouseX, mouseY, delta);
-            int left = width / 2 - 124, top = height / 2 - 85;
-            g.fill(left, top, left + 248, top + 174, 0xE608090C);
-            g.fill(left, top, left + 248, top + 2, RED);
-            g.drawCenteredString(font, "VENOM CLIENT", width / 2, top + 11, WHITE);
-            for (int i = 0; i < 6; i++) {
+            int left = width / 2 - 164, top = height / 2 - 100;
+            g.fill(left, top, left + 328, top + 196, 0xE608090C);
+            g.fill(left, top, left + 328, top + 2, RED);
+            g.drawCenteredString(font, "VENOM CLIENT · by MoxelPL", width / 2, top + 11, WHITE);
+            for (int i = 0; i <= DONE; i++) {
                 int x = tileX(i), y = tileY(i);
-                boolean hover = mouseX >= x && mouseX < x + 112 && mouseY >= y && mouseY < y + 40;
-                boolean active = i < 4 && on(MODULES[i]);
-                g.fill(x, y, x + 112, y + 40, hover ? 0xFF2A2E39 : 0xFF171A21);
-                if (active || (i >= 4 && hover)) g.fill(x, y + 38, x + 112, y + 40, RED);
-                String name = i < 4 ? MODULES[i] : i == 4 ? "Edytuj HUD" : "Gotowe";
-                g.drawCenteredString(font, name, x + 56, y + (i < 4 ? 9 : 16), WHITE);
-                if (i < 4) g.drawCenteredString(font, active ? "Włączony" : "Wyłączony", x + 56, y + 23, active ? RED : GREY);
+                boolean hover = mouseX >= x && mouseX < x + 100 && mouseY >= y && mouseY < y + 28;
+                boolean active = i < EDIT && on(MODULES[i]);
+                g.fill(x, y, x + 100, y + 28, hover ? 0xFF2A2E39 : 0xFF171A21);
+                if (active) g.fill(x, y + 26, x + 100, y + 28, RED);
+                String name = i < EDIT ? MODULES[i] : i == EDIT ? "Edytuj HUD" : "Gotowe";
+                g.drawCenteredString(font, name, x + 50, y + 10, active ? WHITE : i < EDIT ? GREY : RED);
             }
-            g.drawCenteredString(font, "by MoxelPL", width / 2, top + 178, GREY);
         }
 
         @Override
@@ -203,7 +250,7 @@ public class VenomClient implements ClientModInitializer {
         }
 
         private int at(double x, double y) {
-            for (int i = MODULES.length - 1; i >= 0; i--) {
+            for (int i = BOX.length - 1; i >= 0; i--) {
                 int px = posX(i, width), py = posY(i, height);
                 if (on(MODULES[i]) && x >= px && y >= py && x < px + BOX[i][0] * scale(i) && y < py + BOX[i][1] * scale(i)) return i;
             }
@@ -252,7 +299,7 @@ public class VenomClient implements ClientModInitializer {
         @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
             super.render(g, mouseX, mouseY, delta);
-            for (int i = 0; i < MODULES.length; i++) {
+            for (int i = 0; i < BOX.length; i++) {
                 if (!on(MODULES[i])) continue;
                 int x = posX(i, width), y = posY(i, height);
                 int r = x + (int) (BOX[i][0] * scale(i)), b = y + (int) (BOX[i][1] * scale(i));
