@@ -100,21 +100,46 @@ public class VenomClient implements ClientModInitializer {
 
     private static final int RED = 0xFFC90025, WHITE = 0xFFFFFFFF, GREY = 0xFF9296A1, DARK = 0xB008090C;
 
+    private static final String[] COLOR_NAMES = {"Biały", "Czerwony", "Zielony", "Niebieski", "Żółty"};
+    private static final int[] COLORS = {0xFFFFFFFF, 0xFFFF4055, 0xFF3DDC84, 0xFF4DA3FF, 0xFFFFC233};
+    private static String current = "FPS"; // moduł, który jest właśnie rysowany
+
+    private static boolean opt(String module, String option) {
+        return !"false".equals(CONFIG.getProperty(module + "." + option));
+    }
+
+    private static int colorIndex(String module) { return Math.floorMod((int) number(module + ".color", 0), COLORS.length); }
+
+    private static int color() { return COLORS[colorIndex(current)]; }
+
+    private static String[] options(String module) {
+        return switch (module) {
+            case "Armor HUD" -> new String[]{"Tło", "Akcent", "Ikony", "Wytrzymałość", "Procenty", "Pasek"};
+            case "Keystrokes" -> new String[]{"Tło", "Akcent", "Mysz", "Spacja"};
+            case "CPS" -> new String[]{"Tło", "Akcent", "Nazwa", "Prawy przycisk"};
+            case "Coordinates" -> new String[]{"Tło", "Akcent", "Nazwa", "Kierunek"};
+            case "Potion Effects" -> new String[]{"Tło", "Akcent", "Czas", "Poziom"};
+            case "Toggle Sprint", "Zoom" -> new String[]{};
+            default -> new String[]{"Tło", "Akcent", "Nazwa"};
+        };
+    }
+
     private static void panel(GuiGraphics g, int x, int y, int w, int h, boolean accent) {
-        g.fill(x, y, x + w, y + h, DARK);
-        if (accent) g.fill(x, y, x + 2, y + h, RED);
+        if (opt(current, "Tło")) g.fill(x, y, x + w, y + h, DARK);
+        if (accent && opt(current, "Akcent")) g.fill(x, y, x + 2, y + h, RED);
     }
 
     private static void stat(GuiGraphics g, Minecraft mc, String label, String value, int w) {
         panel(g, 0, 0, w, 14, true);
-        g.drawString(mc.font, label, 6, 3, RED);
-        g.drawString(mc.font, value, 10 + mc.font.width(label), 3, WHITE);
+        boolean named = opt(current, "Nazwa");
+        if (named) g.drawString(mc.font, label, 6, 3, RED);
+        g.drawString(mc.font, value, named ? 10 + mc.font.width(label) : 6, 3, color());
     }
 
     private static void key(GuiGraphics g, String label, KeyMapping key, int x, int y, int w) {
-        g.fill(x, y, x + w, y + 20, key.isDown() ? 0xE6C90025 : DARK);
-        g.fill(x, y + 19, x + w, y + 20, RED);
-        g.drawCenteredString(Minecraft.getInstance().font, label, x + w / 2, y + 6, WHITE);
+        if (key.isDown() || opt(current, "Tło")) g.fill(x, y, x + w, y + 20, key.isDown() ? 0xE6C90025 : DARK);
+        if (opt(current, "Akcent")) g.fill(x, y + 19, x + w, y + 20, RED);
+        g.drawCenteredString(Minecraft.getInstance().font, label, x + w / 2, y + 6, color());
     }
 
     private static void render(GuiGraphics g, DeltaTracker delta) {
@@ -128,27 +153,30 @@ public class VenomClient implements ClientModInitializer {
 
         for (int i = 0; i < BOX.length; i++) {
             if (!on(MODULES[i])) continue;
+            current = MODULES[i];
             g.pose().pushMatrix();
             g.pose().translate(posX(i, g.guiWidth()), posY(i, g.guiHeight()));
             g.pose().scale(scale(i), scale(i));
             if (i == 0) stat(g, mc, "FPS", String.valueOf(mc.getFps()), BOX[0][0]);
-            if (i == 1) stat(g, mc, "CPS", lcps + " | " + rcps, BOX[1][0]);
+            if (i == 1) stat(g, mc, "CPS", opt("CPS", "Prawy przycisk") ? lcps + " | " + rcps : String.valueOf(lcps), BOX[1][0]);
             if (i == 2) armor(g, mc);
             if (i == 3) {
                 key(g, "W", mc.options.keyUp, 22, 0, 20);
                 key(g, "A", mc.options.keyLeft, 0, 22, 20);
                 key(g, "S", mc.options.keyDown, 22, 22, 20);
                 key(g, "D", mc.options.keyRight, 44, 22, 20);
-                key(g, "LPM", mc.options.keyAttack, 0, 44, 31);
-                key(g, "PPM", mc.options.keyUse, 33, 44, 31);
-                key(g, "SPACJA", mc.options.keyJump, 0, 66, 64);
+                if (opt(current, "Mysz")) {
+                    key(g, "LPM", mc.options.keyAttack, 0, 44, 31);
+                    key(g, "PPM", mc.options.keyUse, 33, 44, 31);
+                }
+                if (opt(current, "Spacja")) key(g, "SPACJA", mc.options.keyJump, 0, opt(current, "Mysz") ? 66 : 44, 64);
             }
             if (i == 4 && mc.getConnection() != null) {
                 var info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
                 if (info != null) stat(g, mc, "PING", info.getLatency() + " ms", BOX[4][0]);
             }
             if (i == 5) stat(g, mc, "XYZ", mc.player.getBlockX() + " " + mc.player.getBlockY() + " " + mc.player.getBlockZ()
-                    + " " + mc.player.getDirection().getName(), BOX[5][0]);
+                    + (opt("Coordinates", "Kierunek") ? " " + mc.player.getDirection().getName() : ""), BOX[5][0]);
             if (i == 6) stat(g, mc, "SAT", String.format("%.1f", mc.player.getFoodData().getSaturationLevel()), BOX[6][0]);
             if (i == 7) {
                 int y = 0;
@@ -156,10 +184,11 @@ public class VenomClient implements ClientModInitializer {
                     if (y >= 70) break;
                     int sec = effect.getDuration() / 20;
                     String time = effect.isInfiniteDuration() ? "∞" : sec / 60 + ":" + String.format("%02d", sec % 60);
-                    String name = effect.getEffect().value().getDisplayName().getString() + " " + (effect.getAmplifier() + 1);
+                    String name = effect.getEffect().value().getDisplayName().getString()
+                            + (opt(current, "Poziom") ? " " + (effect.getAmplifier() + 1) : "");
                     panel(g, 0, y, 120, 13, true);
-                    g.drawString(mc.font, mc.font.plainSubstrByWidth(name, 82), 6, y + 3, WHITE);
-                    g.drawString(mc.font, time, 116 - mc.font.width(time), y + 3, RED);
+                    g.drawString(mc.font, mc.font.plainSubstrByWidth(name, 82), 6, y + 3, color());
+                    if (opt(current, "Czas")) g.drawString(mc.font, time, 116 - mc.font.width(time), y + 3, RED);
                     y += 14;
                 }
             }
@@ -174,16 +203,18 @@ public class VenomClient implements ClientModInitializer {
             ItemStack item = mc.player.getItemBySlot(slot);
             if (item.isEmpty()) continue;
             panel(g, 0, y, 92, 17, true);
-            g.renderItem(item, 4, y);
+            if (opt(current, "Ikony")) g.renderItem(item, 4, y);
             if (item.isDamageableItem()) {
                 int left = item.getMaxDamage() - item.getDamageValue();
                 int percent = left * 100 / item.getMaxDamage();
-                int color = percent > 50 ? 0xFF3DDC84 : percent > 25 ? 0xFFFFC233 : 0xFFFF3344;
-                g.drawString(mc.font, String.valueOf(left), 24, y + 3, WHITE);
+                int bar = percent > 50 ? 0xFF3DDC84 : percent > 25 ? 0xFFFFC233 : 0xFFFF3344;
+                if (opt(current, "Wytrzymałość")) g.drawString(mc.font, String.valueOf(left), 24, y + 3, color());
                 String text = percent + "%";
-                g.drawString(mc.font, text, 88 - mc.font.width(text), y + 3, color);
-                g.fill(24, y + 13, 88, y + 15, 0xFF2A2E39);
-                g.fill(24, y + 13, 24 + 64 * percent / 100, y + 15, color);
+                if (opt(current, "Procenty")) g.drawString(mc.font, text, 88 - mc.font.width(text), y + 3, bar);
+                if (opt(current, "Pasek")) {
+                    g.fill(24, y + 13, 88, y + 15, 0xFF2A2E39);
+                    g.fill(24, y + 13, 24 + 64 * percent / 100, y + 15, bar);
+                }
             }
             y += 18;
         }
@@ -202,7 +233,9 @@ public class VenomClient implements ClientModInitializer {
             for (int i = 0; i <= DONE; i++) {
                 int x = tileX(i), y = tileY(i);
                 if (event.x() < x || event.x() >= x + 100 || event.y() < y || event.y() >= y + 28) continue;
-                if (i < EDIT) {
+                if (i < EDIT && options(MODULES[i]).length > 0 && (event.button() == 1 || event.x() >= x + 82)) {
+                    Minecraft.getInstance().setScreen(new Settings(MODULES[i]));
+                } else if (i < EDIT) {
                     CONFIG.setProperty(MODULES[i], String.valueOf(!on(MODULES[i])));
                     save();
                 } else if (i == EDIT) Minecraft.getInstance().setScreen(new Editor());
@@ -226,7 +259,65 @@ public class VenomClient implements ClientModInitializer {
                 g.fill(x, y, x + 100, y + 28, hover ? 0xFF2A2E39 : 0xFF171A21);
                 if (active) g.fill(x, y + 26, x + 100, y + 28, RED);
                 String name = i < EDIT ? MODULES[i] : i == EDIT ? "Edytuj HUD" : "Gotowe";
-                g.drawCenteredString(font, name, x + 50, y + 10, active ? WHITE : i < EDIT ? GREY : RED);
+                g.drawCenteredString(font, name, x + (i < EDIT ? 43 : 50), y + 10, active ? WHITE : i < EDIT ? GREY : RED);
+                if (i < EDIT && options(MODULES[i]).length > 0) g.drawCenteredString(font, "⚙", x + 91, y + 10, RED);
+            }
+        }
+
+        @Override
+        public boolean isPauseScreen() { return false; }
+    }
+
+    private static class Settings extends Screen {
+        private final String module;
+
+        Settings(String module) {
+            super(Component.literal(module));
+            this.module = module;
+        }
+
+        // wiersze: opcje, kolor, reset, wróć
+        private int rows() { return options(module).length + 3; }
+        private int rowY(int i) { return height / 2 - rows() * 11 + i * 22; }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            String[] list = options(module);
+            for (int i = 0; i < rows(); i++) {
+                int y = rowY(i);
+                if (event.x() < width / 2 - 90 || event.x() >= width / 2 + 90 || event.y() < y || event.y() >= y + 20) continue;
+                if (i < list.length) CONFIG.setProperty(module + "." + list[i], String.valueOf(!opt(module, list[i])));
+                else if (i == list.length) CONFIG.setProperty(module + ".color", String.valueOf((colorIndex(module) + 1) % COLORS.length));
+                else if (i == list.length + 1) {
+                    for (String o : list) CONFIG.remove(module + "." + o);
+                    CONFIG.remove(module + ".color");
+                } else Minecraft.getInstance().setScreen(new Menu());
+                save();
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
+        }
+
+        @Override
+        public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+            super.render(g, mouseX, mouseY, delta);
+            String[] list = options(module);
+            int top = rowY(0) - 28;
+            g.fill(width / 2 - 100, top, width / 2 + 100, rowY(rows()) + 6, 0xE608090C);
+            g.fill(width / 2 - 100, top, width / 2 + 100, top + 2, RED);
+            g.drawCenteredString(font, module, width / 2, top + 11, WHITE);
+            for (int i = 0; i < rows(); i++) {
+                int y = rowY(i);
+                boolean hover = mouseX >= width / 2 - 90 && mouseX < width / 2 + 90 && mouseY >= y && mouseY < y + 20;
+                g.fill(width / 2 - 90, y, width / 2 + 90, y + 20, hover ? 0xFF2A2E39 : 0xFF171A21);
+                if (i < list.length) {
+                    boolean active = opt(module, list[i]);
+                    g.drawString(font, list[i], width / 2 - 82, y + 6, WHITE);
+                    String state = active ? "WŁ." : "WYŁ.";
+                    g.drawString(font, state, width / 2 + 82 - font.width(state), y + 6, active ? RED : GREY);
+                } else if (i == list.length) {
+                    g.drawCenteredString(font, "Kolor tekstu: " + COLOR_NAMES[colorIndex(module)], width / 2, y + 6, COLORS[colorIndex(module)]);
+                } else g.drawCenteredString(font, i == list.length + 1 ? "Przywróć domyślne" : "Wróć", width / 2, y + 6, WHITE);
             }
         }
 
