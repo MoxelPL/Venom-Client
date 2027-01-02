@@ -13,6 +13,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -221,47 +222,102 @@ public class VenomClient implements ClientModInitializer {
     }
 
     private static class Menu extends Screen {
+        private static final String[] TABS = {"Wszystkie", "HUD", "PvP", "♥ Ulubione"};
+        private static final List<String> PVP = List.of("Armor HUD", "CPS", "Keystrokes", "Potion Effects", "Toggle Sprint", "Zoom", "Ping");
+        private static int tab, scroll;
+        private String query = "";
+
         Menu() { super(Component.literal("Venom Client")); }
 
-        private static final int EDIT = MODULES.length, DONE = MODULES.length + 1;
+        private int left() { return width / 2 - 165; }
+        private int top() { return height / 2 - 115; }
 
-        private int tileX(int i) { return width / 2 - 154 + (i % 3) * 104; }
-        private int tileY(int i) { return height / 2 - 72 + (i / 3) * 32; }
+        @Override
+        protected void init() {
+            EditBox search = new EditBox(font, left() + 216, top() + 26, 104, 16, Component.literal("Szukaj"));
+            search.setHint(Component.literal("Szukaj..."));
+            search.setValue(query);
+            search.setResponder(text -> { query = text; scroll = 0; });
+            addRenderableWidget(search);
+        }
+
+        private List<String> shown() {
+            List<String> list = new ArrayList<>();
+            for (int i = 0; i < MODULES.length; i++) {
+                String m = MODULES[i];
+                boolean inTab = tab == 0 || tab == 1 && i < BOX.length || tab == 2 && PVP.contains(m) || tab == 3 && favorite(m);
+                if (inTab && m.toLowerCase().contains(query.toLowerCase())) list.add(m);
+            }
+            return list;
+        }
+
+        private static boolean favorite(String module) { return "true".equals(CONFIG.getProperty(module + ".fav")); }
+
+        private static boolean inside(double x, double y, int bx, int by, int w, int h) {
+            return x >= bx && x < bx + w && y >= by && y < by + h;
+        }
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            for (int i = 0; i <= DONE; i++) {
-                int x = tileX(i), y = tileY(i);
-                if (event.x() < x || event.x() >= x + 100 || event.y() < y || event.y() >= y + 28) continue;
-                if (i < EDIT && options(MODULES[i]).length > 0 && (event.button() == 1 || event.x() >= x + 82)) {
-                    Minecraft.getInstance().setScreen(new Settings(MODULES[i]));
-                } else if (i < EDIT) {
-                    CONFIG.setProperty(MODULES[i], String.valueOf(!on(MODULES[i])));
-                    save();
-                } else if (i == EDIT) Minecraft.getInstance().setScreen(new Editor());
-                else onClose();
+            double mx = event.x(), my = event.y();
+            if (inside(mx, my, left() + 310, top() + 5, 14, 14)) { onClose(); return true; }
+            if (inside(mx, my, left() + 234, top() + 4, 70, 16)) { Minecraft.getInstance().setScreen(new Editor()); return true; }
+            for (int t = 0; t < TABS.length; t++) {
+                if (inside(mx, my, left() + 8 + t * 51, top() + 26, 49, 16)) { tab = t; scroll = 0; return true; }
+            }
+            List<String> list = shown();
+            for (int i = scroll * 3; i < list.size() && i < scroll * 3 + 9; i++) {
+                int n = i - scroll * 3, x = left() + 8 + (n % 3) * 106, y = top() + 48 + (n / 3) * 60;
+                String m = list.get(i);
+                if (!inside(mx, my, x, y, 102, 56)) continue;
+                if (inside(mx, my, x + 86, y + 2, 14, 14)) CONFIG.setProperty(m + ".fav", String.valueOf(!favorite(m)));
+                else if (inside(mx, my, x + 4, y + 36, 16, 16) && options(m).length > 0) {
+                    Minecraft.getInstance().setScreen(new Settings(m));
+                    return true;
+                } else if (inside(mx, my, x + 24, y + 36, 74, 16)) CONFIG.setProperty(m, String.valueOf(!on(m)));
+                save();
                 return true;
             }
             return super.mouseClicked(event, doubleClick);
         }
 
         @Override
+        public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+            int max = Math.max(0, (shown().size() + 2) / 3 - 3);
+            scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(scrollY)));
+            return true;
+        }
+
+        private void box(GuiGraphics g, int x, int y, int w, int h, int color, String text, int textColor) {
+            g.fill(x, y, x + w, y + h, color);
+            g.drawCenteredString(font, text, x + w / 2, y + (h - 8) / 2, textColor);
+        }
+
+        @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-            super.render(g, mouseX, mouseY, delta);
-            int left = width / 2 - 164, top = height / 2 - 100;
-            g.fill(left, top, left + 328, top + 196, 0xE608090C);
-            g.fill(left, top, left + 328, top + 2, RED);
-            g.drawCenteredString(font, "VENOM CLIENT · by MoxelPL", width / 2, top + 11, WHITE);
-            for (int i = 0; i <= DONE; i++) {
-                int x = tileX(i), y = tileY(i);
-                boolean hover = mouseX >= x && mouseX < x + 100 && mouseY >= y && mouseY < y + 28;
-                boolean active = i < EDIT && on(MODULES[i]);
-                g.fill(x, y, x + 100, y + 28, hover ? 0xFF2A2E39 : 0xFF171A21);
-                if (active) g.fill(x, y + 26, x + 100, y + 28, RED);
-                String name = i < EDIT ? MODULES[i] : i == EDIT ? "Edytuj HUD" : "Gotowe";
-                g.drawCenteredString(font, name, x + (i < EDIT ? 43 : 50), y + 10, active ? WHITE : i < EDIT ? GREY : RED);
-                if (i < EDIT && options(MODULES[i]).length > 0) g.drawCenteredString(font, "⚙", x + 91, y + 10, RED);
+            int l = left(), t = top();
+            g.fill(l, t, l + 328, t + 230, 0xF008090C);
+            g.fill(l, t, l + 328, t + 2, RED);
+            g.drawString(font, "VENOM CLIENT", l + 8, t + 9, WHITE);
+            box(g, l + 234, t + 4, 70, 16, 0xFF171A21, "Edytuj HUD", WHITE);
+            box(g, l + 310, t + 5, 14, 14, RED, "x", WHITE);
+            for (int i = 0; i < TABS.length; i++) {
+                box(g, l + 8 + i * 51, t + 26, 49, 16, tab == i ? RED : 0xFF171A21, i == 3 ? "♥" : TABS[i], tab == i ? WHITE : GREY);
             }
+            List<String> list = shown();
+            for (int i = scroll * 3; i < list.size() && i < scroll * 3 + 9; i++) {
+                int n = i - scroll * 3, x = l + 8 + (n % 3) * 106, y = t + 48 + (n / 3) * 60;
+                String m = list.get(i);
+                boolean active = on(m);
+                g.fill(x, y, x + 102, y + 56, inside(mouseX, mouseY, x, y, 102, 56) ? 0xFF232732 : 0xFF14171E);
+                g.drawString(font, font.plainSubstrByWidth(m, 82), x + 6, y + 6, active ? WHITE : GREY);
+                g.drawString(font, "♥", x + 90, y + 6, favorite(m) ? RED : 0xFF474C58);
+                g.drawCenteredString(font, m.substring(0, 1), x + 51, y + 21, active ? RED : GREY);
+                if (options(m).length > 0) box(g, x + 4, y + 36, 16, 16, 0xFF2A2E39, "⚙", WHITE);
+                box(g, x + 24, y + 36, 74, 16, active ? RED : 0xFF2A2E39, active ? "Włączony" : "Wyłączony", active ? WHITE : GREY);
+            }
+            if (list.isEmpty()) g.drawCenteredString(font, "Brak modułów", l + 164, t + 110, GREY);
+            super.render(g, mouseX, mouseY, delta);
         }
 
         @Override
