@@ -24,7 +24,7 @@ public class VenomClient implements ClientModInitializer {
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     private static final String[] MODULES = {"FPS", "CPS", "Armor HUD", "Keystrokes"};
     // szerokość, wysokość i domyślne położenie każdego modułu (x = -1 oznacza prawą krawędź)
-    private static final int[][] BOX = {{90, 10, 6, 6}, {70, 10, 6, 18}, {90, 72, 6, 32}, {64, 86, -1, 6}};
+    private static final int[][] BOX = {{64, 14, 6, 6}, {76, 14, 6, 23}, {92, 72, 6, 40}, {64, 86, -1, 6}};
     private static final Properties CONFIG = new Properties();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("venomclient.properties");
     private static final Deque<Long> LEFT = new ArrayDeque<>(), RIGHT = new ArrayDeque<>();
@@ -71,9 +71,23 @@ public class VenomClient implements ClientModInitializer {
         return list.size();
     }
 
+    private static final int RED = 0xFFC90025, WHITE = 0xFFFFFFFF, GREY = 0xFF9296A1, DARK = 0xB008090C;
+
+    private static void panel(GuiGraphics g, int x, int y, int w, int h, boolean accent) {
+        g.fill(x, y, x + w, y + h, DARK);
+        if (accent) g.fill(x, y, x + 2, y + h, RED);
+    }
+
+    private static void stat(GuiGraphics g, Minecraft mc, String label, String value, int w) {
+        panel(g, 0, 0, w, 14, true);
+        g.drawString(mc.font, label, 6, 3, RED);
+        g.drawString(mc.font, value, 10 + mc.font.width(label), 3, WHITE);
+    }
+
     private static void key(GuiGraphics g, String label, KeyMapping key, int x, int y, int w) {
-        g.fill(x, y, x + w, y + 20, key.isDown() ? 0xCCC90025 : 0x88000000);
-        g.drawCenteredString(Minecraft.getInstance().font, label, x + w / 2, y + 6, 0xFFFFFFFF);
+        g.fill(x, y, x + w, y + 20, key.isDown() ? 0xE6C90025 : DARK);
+        g.fill(x, y + 19, x + w, y + 20, RED);
+        g.drawCenteredString(Minecraft.getInstance().font, label, x + w / 2, y + 6, WHITE);
     }
 
     private static void render(GuiGraphics g, DeltaTracker delta) {
@@ -90,8 +104,8 @@ public class VenomClient implements ClientModInitializer {
             g.pose().pushMatrix();
             g.pose().translate(posX(i, g.guiWidth()), posY(i, g.guiHeight()));
             g.pose().scale(scale(i), scale(i));
-            if (i == 0) g.drawString(mc.font, "VENOM | FPS: " + mc.getFps(), 0, 0, 0xFFFFFFFF);
-            if (i == 1) g.drawString(mc.font, "CPS: " + lcps + " | " + rcps, 0, 0, 0xFFFFFFFF);
+            if (i == 0) stat(g, mc, "FPS", String.valueOf(mc.getFps()), BOX[0][0]);
+            if (i == 1) stat(g, mc, "CPS", lcps + " | " + rcps, BOX[1][0]);
             if (i == 2) armor(g, mc);
             if (i == 3) {
                 key(g, "W", mc.options.keyUp, 22, 0, 20);
@@ -111,11 +125,17 @@ public class VenomClient implements ClientModInitializer {
         for (EquipmentSlot slot : ARMOR) {
             ItemStack item = mc.player.getItemBySlot(slot);
             if (item.isEmpty()) continue;
-            g.renderItem(item, 0, y);
+            panel(g, 0, y, 92, 17, true);
+            g.renderItem(item, 4, y);
             if (item.isDamageableItem()) {
                 int left = item.getMaxDamage() - item.getDamageValue();
                 int percent = left * 100 / item.getMaxDamage();
-                g.drawString(mc.font, left + " (" + percent + "%)", 20, y + 4, percent > 25 ? 0xFFFFFFFF : 0xFFFF3344);
+                int color = percent > 50 ? 0xFF3DDC84 : percent > 25 ? 0xFFFFC233 : 0xFFFF3344;
+                g.drawString(mc.font, String.valueOf(left), 24, y + 3, WHITE);
+                String text = percent + "%";
+                g.drawString(mc.font, text, 88 - mc.font.width(text), y + 3, color);
+                g.fill(24, y + 13, 88, y + 15, 0xFF2A2E39);
+                g.fill(24, y + 13, 24 + 64 * percent / 100, y + 15, color);
             }
             y += 18;
         }
@@ -124,30 +144,43 @@ public class VenomClient implements ClientModInitializer {
     private static class Menu extends Screen {
         Menu() { super(Component.literal("Venom Client")); }
 
-        @Override
-        protected void init() {
-            int y = height / 2 - 55;
-            for (String module : MODULES) {
-                addRenderableWidget(Button.builder(text(module), button -> {
-                    CONFIG.setProperty(module, String.valueOf(!on(module)));
-                    save();
-                    button.setMessage(text(module));
-                }).bounds(width / 2 - 75, y, 150, 20).build());
-                y += 24;
-            }
-            addRenderableWidget(Button.builder(Component.literal("Edytuj HUD"), b -> Minecraft.getInstance().setScreen(new Editor()))
-                    .bounds(width / 2 - 75, y + 8, 150, 20).build());
-            addRenderableWidget(Button.builder(Component.literal("Gotowe"), b -> onClose()).bounds(width / 2 - 75, y + 32, 150, 20).build());
-        }
+        // kafelki: cztery moduły, potem "Edytuj HUD" i "Gotowe"
+        private int tileX(int i) { return width / 2 - 114 + (i % 2) * 116; }
+        private int tileY(int i) { return height / 2 - 55 + (i / 2) * 44 + (i >= 4 ? 8 : 0); }
 
-        private static Component text(String module) {
-            return Component.literal(module + (on(module) ? ": WŁ." : ": WYŁ."));
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            for (int i = 0; i < 6; i++) {
+                int x = tileX(i), y = tileY(i);
+                if (event.x() < x || event.x() >= x + 112 || event.y() < y || event.y() >= y + 40) continue;
+                if (i < 4) {
+                    CONFIG.setProperty(MODULES[i], String.valueOf(!on(MODULES[i])));
+                    save();
+                } else if (i == 4) Minecraft.getInstance().setScreen(new Editor());
+                else onClose();
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
         }
 
         @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
             super.render(g, mouseX, mouseY, delta);
-            g.drawCenteredString(font, "VENOM CLIENT", width / 2, height / 2 - 75, 0xFFC90025);
+            int left = width / 2 - 124, top = height / 2 - 85;
+            g.fill(left, top, left + 248, top + 174, 0xE608090C);
+            g.fill(left, top, left + 248, top + 2, RED);
+            g.drawCenteredString(font, "VENOM CLIENT", width / 2, top + 11, WHITE);
+            for (int i = 0; i < 6; i++) {
+                int x = tileX(i), y = tileY(i);
+                boolean hover = mouseX >= x && mouseX < x + 112 && mouseY >= y && mouseY < y + 40;
+                boolean active = i < 4 && on(MODULES[i]);
+                g.fill(x, y, x + 112, y + 40, hover ? 0xFF2A2E39 : 0xFF171A21);
+                if (active || (i >= 4 && hover)) g.fill(x, y + 38, x + 112, y + 40, RED);
+                String name = i < 4 ? MODULES[i] : i == 4 ? "Edytuj HUD" : "Gotowe";
+                g.drawCenteredString(font, name, x + 56, y + (i < 4 ? 9 : 16), WHITE);
+                if (i < 4) g.drawCenteredString(font, active ? "Włączony" : "Wyłączony", x + 56, y + 23, active ? RED : GREY);
+            }
+            g.drawCenteredString(font, "by MoxelPL", width / 2, top + 178, GREY);
         }
 
         @Override
