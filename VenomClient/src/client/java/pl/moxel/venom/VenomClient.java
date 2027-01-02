@@ -199,22 +199,39 @@ public class VenomClient implements ClientModInitializer {
     }
 
     private static void armor(GuiGraphics g, Minecraft mc) {
+        boolean durability = opt(current, "Wytrzymałość"), percents = opt(current, "Procenty"), bars = opt(current, "Pasek");
+        int start = opt(current, "Ikony") ? 24 : 6;
+        // szerokość liczona tylko z tego, co jest włączone
+        int content = 0;
+        for (EquipmentSlot slot : ARMOR) {
+            ItemStack item = mc.player.getItemBySlot(slot);
+            if (item.isEmpty() || !item.isDamageableItem()) continue;
+            int left = item.getMaxDamage() - item.getDamageValue();
+            int w = (durability ? mc.font.width(String.valueOf(left)) : 0) + (percents ? mc.font.width("100%") : 0)
+                    + (durability && percents ? 8 : 0);
+            content = Math.max(content, w);
+        }
+        if (bars) content = Math.max(content, 18);
+        int width = content > 0 ? start + content + 4 : start;
+        BOX[2][0] = width; // ramka w edytorze HUD ma tę samą szerokość
+
         int y = 0;
         for (EquipmentSlot slot : ARMOR) {
             ItemStack item = mc.player.getItemBySlot(slot);
             if (item.isEmpty()) continue;
-            panel(g, 0, y, 92, 17, true);
+            panel(g, 0, y, width, 17, true);
             if (opt(current, "Ikony")) g.renderItem(item, 4, y);
             if (item.isDamageableItem()) {
                 int left = item.getMaxDamage() - item.getDamageValue();
                 int percent = left * 100 / item.getMaxDamage();
                 int bar = percent > 50 ? 0xFF3DDC84 : percent > 25 ? 0xFFFFC233 : 0xFFFF3344;
-                if (opt(current, "Wytrzymałość")) g.drawString(mc.font, String.valueOf(left), 24, y + 3, color());
+                int textY = bars ? y + 3 : y + 5;
+                if (durability) g.drawString(mc.font, String.valueOf(left), start, textY, color());
                 String text = percent + "%";
-                if (opt(current, "Procenty")) g.drawString(mc.font, text, 88 - mc.font.width(text), y + 3, bar);
-                if (opt(current, "Pasek")) {
-                    g.fill(24, y + 13, 88, y + 15, 0xFF2A2E39);
-                    g.fill(24, y + 13, 24 + 64 * percent / 100, y + 15, bar);
+                if (percents) g.drawString(mc.font, text, start + content - mc.font.width(text), textY, bar);
+                if (bars) {
+                    g.fill(start, y + 13, start + content, y + 15, 0xFF2A2E39);
+                    g.fill(start, y + 13, start + content * percent / 100, y + 15, bar);
                 }
             }
             y += 18;
